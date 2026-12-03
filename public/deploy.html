@@ -69,7 +69,6 @@
   }
   .brand-title { font-weight: 700; font-size: 15px; }
   .brand-sub { font-size: 12px; color: var(--muted); }
-  .topbar-actions { display: flex; align-items: center; gap: 8px; }
   .card {
     background: var(--card);
     border: 1px solid var(--border);
@@ -106,6 +105,9 @@
     padding: 9px 18px;
     font: 600 13px/1 'Inter', Arial, sans-serif;
     cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
     transition: background 0.15s, opacity 0.15s, border-color 0.15s;
   }
   .btn:disabled { opacity: 0.55; cursor: not-allowed; }
@@ -161,21 +163,6 @@
     word-break: break-word;
     color: var(--text);
   }
-  .auth-form {
-    display: flex;
-    gap: 10px;
-    flex-wrap: wrap;
-    margin-top: 12px;
-  }
-  .input {
-    flex: 1 1 260px;
-    padding: 10px 12px;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    font: 14px/1.4 'Inter', Arial, sans-serif;
-    outline: none;
-  }
-  .input:focus { border-color: var(--accent); }
   .modal-backdrop {
     position: fixed;
     inset: 0;
@@ -208,23 +195,10 @@
         <div class="brand-sub">Server Deploy Panel</div>
       </div>
     </a>
-    <div class="topbar-actions">
-      <a class="btn btn-ghost" href="/">Kembali ke Editor</a>
-      <button type="button" id="btn-logout" class="btn btn-ghost" hidden>Keluar</button>
-    </div>
+    <a class="btn btn-ghost" href="/">Kembali ke Editor</a>
   </header>
 
-  <section id="auth-card" class="card" hidden>
-    <h1 class="card-title">🔐 Masukkan Deploy Secret</h1>
-    <p class="card-desc">Halaman ini dilindungi untuk mencegah restart server oleh publik. Secret disimpan di sesi browser ini saja.</p>
-    <div id="auth-error" class="notice notice-danger" style="margin-top:12px" hidden></div>
-    <form id="auth-form" class="auth-form">
-      <input id="secret-input" class="input" type="password" placeholder="FLEX_DEPLOY_SECRET" autocomplete="current-password" required>
-      <button type="submit" class="btn btn-primary">Masuk</button>
-    </form>
-  </section>
-
-  <section id="deploy-card" class="card" hidden>
+  <section id="deploy-card" class="card">
     <div class="card-head">
       <div>
         <h1 class="card-title">🚀 Deploy the app</h1>
@@ -250,7 +224,7 @@
 <div id="confirm-modal" class="modal-backdrop" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
     <h3 id="confirm-title">Deploy versi terbaru?</h3>
-    <p id="confirm-body">Server akan mengambil commit terbaru dari origin dan me-restart aplikasi bila file backend berubah.</p>
+    <p id="confirm-body">Server akan menarik commit terbaru dari origin dan me-restart aplikasi bila file backend berubah.</p>
     <div class="modal-actions">
       <button type="button" id="btn-cancel-confirm" class="btn btn-ghost">Batal</button>
       <button type="button" id="btn-run-confirm" class="btn btn-primary">Deploy now</button>
@@ -261,7 +235,6 @@
 <script>
 (() => {
   const POLL_MS = 2000;
-  const STORAGE_KEY = 'flex_deploy_secret';
   const STATE_META = {
     idle: { label: 'Not run yet', cls: 'chip-idle' },
     running: { label: 'Running', cls: 'chip-running' },
@@ -269,12 +242,6 @@
     failed: { label: 'Failed', cls: 'chip-failed' },
   };
 
-  const authCard = document.getElementById('auth-card');
-  const authForm = document.getElementById('auth-form');
-  const authError = document.getElementById('auth-error');
-  const secretInput = document.getElementById('secret-input');
-  const deployCard = document.getElementById('deploy-card');
-  const btnLogout = document.getElementById('btn-logout');
   const btnDeploy = document.getElementById('btn-deploy');
   const versionDesc = document.getElementById('version-desc');
   const statusChip = document.getElementById('status-chip');
@@ -289,7 +256,6 @@
   const btnCancelConfirm = document.getElementById('btn-cancel-confirm');
   const btnRunConfirm = document.getElementById('btn-run-confirm');
 
-  let secret = sessionStorage.getItem(STORAGE_KEY) || '';
   let watching = false;
   let pollTimer = null;
   let lastLog = '';
@@ -310,26 +276,7 @@
     }).format(d) + ' WIB';
   }
 
-  function showAuth(message) {
-    clearTimeout(pollTimer);
-    watching = false;
-    deployCard.hidden = true;
-    btnLogout.hidden = true;
-    authCard.hidden = false;
-    if (message) {
-      authError.textContent = message;
-      authError.hidden = false;
-    } else {
-      authError.hidden = true;
-    }
-    secretInput.focus();
-  }
-
   function render(data, unreachable) {
-    authCard.hidden = true;
-    deployCard.hidden = false;
-    btnLogout.hidden = false;
-
     if (data && data.commit) {
       const branchText = data.branch ? ` [${data.branch}]` : '';
       versionDesc.textContent = '';
@@ -382,31 +329,19 @@
   }
 
   async function apiRequest(method) {
-    const res = await fetch('/api/deploy', {
-      method,
-      cache: 'no-store',
-      headers: { Authorization: `Bearer ${secret}` },
-    });
+    const res = await fetch('/api/deploy', { method, cache: 'no-store' });
     const body = await res.json().catch(() => ({}));
-    if (res.status === 401) {
-      sessionStorage.removeItem(STORAGE_KEY);
-      secret = '';
-      showAuth(body.message || 'Deploy secret tidak valid.');
-      return { unauthorized: true };
-    }
     if (!res.ok) {
       throw new Error(body.message || `Request gagal (${res.status})`);
     }
-    return { data: body };
+    return body;
   }
 
   async function poll() {
     clearTimeout(pollTimer);
     let again = watching;
     try {
-      const result = await apiRequest('GET');
-      if (result.unauthorized) return;
-      const data = result.data;
+      const data = await apiRequest('GET');
       lastData = data;
       again = Boolean(data.enabled && data.status === 'running');
       watching = again;
@@ -425,22 +360,6 @@
     }
   }
 
-  authForm.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const val = secretInput.value.trim();
-    if (!val) return;
-    secret = val;
-    sessionStorage.setItem(STORAGE_KEY, secret);
-    secretInput.value = '';
-    poll();
-  });
-
-  btnLogout.addEventListener('click', () => {
-    sessionStorage.removeItem(STORAGE_KEY);
-    secret = '';
-    showAuth('');
-  });
-
   btnDeploy.addEventListener('click', () => {
     confirmModal.hidden = false;
   });
@@ -457,10 +376,10 @@
     btnRunConfirm.disabled = true;
     noticeError.hidden = true;
     try {
-      const result = await apiRequest('POST');
-      if (result.unauthorized) return;
+      const data = await apiRequest('POST');
+      lastData = data;
       watching = true;
-      render(result.data, false);
+      render(data, false);
       pollTimer = setTimeout(poll, POLL_MS);
     } catch (err) {
       noticeError.textContent = err.message || 'Gagal memulai deploy.';
@@ -471,11 +390,7 @@
     }
   });
 
-  if (secret) {
-    poll();
-  } else {
-    showAuth('');
-  }
+  poll();
 })();
 </script>
 </body>

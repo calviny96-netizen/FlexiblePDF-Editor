@@ -95,9 +95,6 @@ function createServer(options = {}) {
       if (!deployService.isEnabled()) {
         return sendJson(res, 404, { error: 'deploy_disabled', message: 'Deploy dari dashboard belum diaktifkan di server ini.' }, { 'Cache-Control': 'no-store' });
       }
-      if (!deployService.verifyRequest(req)) {
-        return sendJson(res, 401, { error: 'unauthorized', message: 'Deploy secret tidak valid.' }, { 'Cache-Control': 'no-store' });
-      }
       if (req.method === 'GET') {
         return sendJson(res, 200, deployService.getStatus(), { 'Cache-Control': 'no-store' });
       }

@@ -35,9 +35,14 @@ async function withServer(deployService, fn) {
   }
 }
 
-test('deploy endpoints return 404 when secret is not configured', async () => {
+test('deploy endpoints return 404 when script is missing', async () => {
   const tmp = makeTempDir();
-  const service = createDeployService({ env: { FLEX_DEPLOY_STATE_DIR: tmp } });
+  const service = createDeployService({
+    env: {
+      FLEX_DEPLOY_SCRIPT: path.join(tmp, 'does-not-exist.sh'),
+      FLEX_DEPLOY_STATE_DIR: tmp,
+    },
+  });
   await withServer(service, async (baseUrl) => {
     const health = await fetch(`${baseUrl}/api/health`);
     assert.equal(health.status, 200);
@@ -54,7 +59,7 @@ test('deploy endpoints return 404 when secret is not configured', async () => {
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-test('deploy endpoints enforce secret, strip ANSI logs, and prevent concurrent runs', async () => {
+test('deploy endpoints run without secret, strip ANSI logs, and prevent concurrent runs', async () => {
   const tmp = makeTempDir();
   const scriptPath = path.join(tmp, 'mock-deploy.sh');
   const stateDir = path.join(tmp, 'state');
@@ -67,40 +72,26 @@ test('deploy endpoints enforce secret, strip ANSI logs, and prevent concurrent r
   const service = createDeployService({
     env: {
       PATH: process.env.PATH,
-      FLEX_DEPLOY_SECRET: 'super-secret-token',
       FLEX_DEPLOY_SCRIPT: scriptPath,
       FLEX_DEPLOY_STATE_DIR: stateDir,
     },
   });
 
   await withServer(service, async (baseUrl) => {
-    // Missing or wrong secret -> 401
-    const unauth = await fetch(`${baseUrl}/api/deploy`);
-    assert.equal(unauth.status, 401);
-    const wrong = await fetch(`${baseUrl}/api/deploy`, {
-      headers: { Authorization: 'Bearer wrong' },
-    });
-    assert.equal(wrong.status, 401);
-
-    // Valid secret -> idle status
-    const headers = { Authorization: 'Bearer super-secret-token' };
-    const idleRes = await fetch(`${baseUrl}/api/deploy`, { headers });
+    const idleRes = await fetch(`${baseUrl}/api/deploy`);
     assert.equal(idleRes.status, 200);
     const idle = await idleRes.json();
     assert.equal(idle.enabled, true);
     assert.equal(idle.status, 'idle');
 
-    // Start deploy -> 202
-    const startRes = await fetch(`${baseUrl}/api/deploy`, { method: 'POST', headers });
+    const startRes = await fetch(`${baseUrl}/api/deploy`, { method: 'POST' });
     assert.equal(startRes.status, 202);
     const started = await startRes.json();
     assert.equal(started.status, 'running');
 
-    // Concurrent deploy while running -> 409
-    const conflict = await fetch(`${baseUrl}/api/deploy`, { method: 'POST', headers });
+    const conflict = await fetch(`${baseUrl}/api/deploy`, { method: 'POST' });
     assert.equal(conflict.status, 409);
 
-    // Wait for completion -> success with ANSI stripped
     const done = await waitFor(() => {
       const s = service.getStatus();
       return s.status === 'success' ? s : null;
@@ -128,7 +119,6 @@ test('deploy reports failed status on non-zero exit code', async () => {
   const service = createDeployService({
     env: {
       PATH: process.env.PATH,
-      FLEX_DEPLOY_SECRET: 'secret-123',
       FLEX_DEPLOY_SCRIPT: scriptPath,
       FLEX_DEPLOY_STATE_DIR: stateDir,
     },

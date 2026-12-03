@@ -1,4 +1,3 @@
-const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync, spawn } = require('node:child_process');
@@ -7,7 +6,6 @@ const LOG_TAIL_BYTES = 200_000;
 const STALE_STARTING_MS = 10_000;
 const ANSI_RE = /\x1b\[[0-9;?]*[A-Za-z]/g;
 
-// Only forward runtime/deploy env vars to deploy.sh (never FLEX_DEPLOY_SECRET).
 const PASSED_ENV = [
   'HOME',
   'PATH',
@@ -29,10 +27,6 @@ const PASSED_ENV = [
 // runs deploy.sh into logFile, and records exit code into exitFile.
 const RUNNER =
   'echo $$ >"$4"; trap \'rm -f "$4"\' EXIT; bash "$1" </dev/null >"$2" 2>&1; rc=$?; echo "$rc" >"$3"; exit "$rc"';
-
-function sha256(value) {
-  return crypto.createHash('sha256').update(String(value)).digest();
-}
 
 function isPidAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
@@ -56,10 +50,6 @@ function createDeployService(options = {}) {
   const env = options.env || process.env;
   const repoDir = options.repoDir || __dirname;
 
-  function getSecret() {
-    return String(env.FLEX_DEPLOY_SECRET || '').trim();
-  }
-
   function getScriptPath() {
     const configured = String(env.FLEX_DEPLOY_SCRIPT || '').trim();
     const candidate = configured || path.join(repoDir, 'deploy.sh');
@@ -76,21 +66,7 @@ function createDeployService(options = {}) {
   }
 
   function isEnabled() {
-    return Boolean(getSecret() && getScriptPath());
-  }
-
-  function verifyRequest(req) {
-    const expected = getSecret();
-    if (!expected) return false;
-    const authHeader = String(req.headers.authorization || '').trim();
-    let token = '';
-    if (authHeader.toLowerCase().startsWith('bearer ')) {
-      token = authHeader.slice(7).trim();
-    } else if (req.headers['x-deploy-secret']) {
-      token = String(req.headers['x-deploy-secret']).trim();
-    }
-    if (!token) return false;
-    return crypto.timingSafeEqual(sha256(token), sha256(expected));
+    return Boolean(getScriptPath());
   }
 
   function isLockActive(lockPath) {
@@ -158,7 +134,7 @@ function createDeployService(options = {}) {
 
   function getStatus() {
     const script = getScriptPath();
-    if (!script || !getSecret()) {
+    if (!script) {
       return { enabled: false };
     }
     const folder = getStateDir(script);
@@ -220,7 +196,7 @@ function createDeployService(options = {}) {
 
   function start() {
     const script = getScriptPath();
-    if (!script || !getSecret()) {
+    if (!script) {
       return { ok: false, statusCode: 404, message: 'Deploy dari dashboard belum diaktifkan di server ini.' };
     }
     const folder = getStateDir(script);
@@ -260,7 +236,7 @@ function createDeployService(options = {}) {
     return { ok: true, statusCode: 202, data: getStatus() };
   }
 
-  return { isEnabled, verifyRequest, getStatus, start };
+  return { isEnabled, getStatus, start };
 }
 
 module.exports = {
