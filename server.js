@@ -2,8 +2,9 @@ const http = require('http');
 const https = require('https');
 const fs = require('fs');
 const path = require('path');
+const { createDeployService } = require('./deploy');
 
-const PORT = 4310;
+const PORT = Number(process.env.PORT) || 4310;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
 const MIME = {
@@ -19,6 +20,14 @@ const MIME = {
 let modelsCache = null;
 let modelsCacheAt = 0;
 const MODELS_CACHE_MS = 10 * 60 * 1000;
+
+function sendJson(res, statusCode, payload, extraHeaders = {}) {
+  res.writeHead(statusCode, {
+    'Content-Type': 'application/json; charset=utf-8',
+    ...extraHeaders,
+  });
+  res.end(JSON.stringify(payload));
+}
 
 function proxyModels(res) {
   const now = Date.now();
@@ -52,7 +61,7 @@ function proxyModels(res) {
 }
 
 function serveStatic(reqUrl, res) {
-  let filePath = reqUrl === '/' ? '/index.html' : reqUrl;
+  let filePath = reqUrl === '/' ? '/index.html' : reqUrl === '/deploy' ? '/deploy.html' : reqUrl;
   filePath = decodeURIComponent(filePath.split('?')[0]);
   const resolved = path.normalize(path.join(PUBLIC_DIR, filePath));
 
@@ -72,21 +81,51 @@ function serveStatic(reqUrl, res) {
   });
 }
 
-const server = http.createServer((req, res) => {
-  const url = req.url.split('?')[0];
+function createServer(options = {}) {
+  const deployService = options.deployService || createDeployService();
 
-  if (req.method === 'GET' && url === '/api/models') {
-    return proxyModels(res);
-  }
+  return http.createServer((req, res) => {
+    const url = req.url.split('?')[0];
 
-  if (req.method === 'GET') {
-    return serveStatic(url, res);
-  }
+    if (req.method === 'GET' && url === '/api/health') {
+      return sendJson(res, 200, { ok: true }, { 'Cache-Control': 'no-store' });
+    }
 
-  res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-  res.end('Not found');
-});
+    if (url === '/api/deploy' && (req.method === 'GET' || req.method === 'POST')) {
+      if (!deployService.isEnabled()) {
+        return sendJson(res, 404, { error: 'deploy_disabled', message: 'Deploy dari dashboard belum diaktifkan di server ini.' }, { 'Cache-Control': 'no-store' });
+      }
+      if (!deployService.verifyRequest(req)) {
+        return sendJson(res, 401, { error: 'unauthorized', message: 'Deploy secret tidak valid.' }, { 'Cache-Control': 'no-store' });
+      }
+      if (req.method === 'GET') {
+        return sendJson(res, 200, deployService.getStatus(), { 'Cache-Control': 'no-store' });
+      }
+      const result = deployService.start();
+      if (!result.ok) {
+        return sendJson(res, result.statusCode, { error: 'deploy_failed', message: result.message }, { 'Cache-Control': 'no-store' });
+      }
+      return sendJson(res, result.statusCode, result.data, { 'Cache-Control': 'no-store' });
+    }
 
-server.listen(PORT, () => {
-  console.log('FlexiblePDF-Editor siap di http://localhost:' + PORT);
-});
+    if (req.method === 'GET' && url === '/api/models') {
+      return proxyModels(res);
+    }
+
+    if (req.method === 'GET') {
+      return serveStatic(url, res);
+    }
+
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Not found');
+  });
+}
+
+if (require.main === module) {
+  const server = createServer();
+  server.listen(PORT, () => {
+    console.log('FlexiblePDF-Editor siap di http://localhost:' + PORT);
+  });
+}
+
+module.exports = { createServer };
