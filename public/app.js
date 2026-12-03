@@ -1,4 +1,7 @@
 import { maxTableColumns } from './content.js';
+import {
+  APP_URL, serializeState, sanitizeConfig, decodeConfig, configFromHash, buildConfigHtml, parseConfigFile,
+} from './config.js';
 import { paginateHTML, installColumnResizers } from './pagination.js';
 import { renderMarkdown, countWords } from './markdown.js';
 import {
@@ -7,6 +10,12 @@ import {
 
 const $ = (id) => document.getElementById(id);
 
+// Tables with more than 7 logical columns switch every page to landscape.
+const AUTO_LANDSCAPE_COLUMNS = 8;
+// Default logo box measured from the reference PDF (80.75pt × 33pt incl. transparent edge).
+const DEFAULT_LOGO_SIZE = [108.67, 44.33];
+const LOGO_BOX = [130, 44];
+
 const PAPER_PRESETS = {
   A4: [21, 29.7],
   Letter: [21.59, 27.94],
@@ -14,7 +23,8 @@ const PAPER_PRESETS = {
 };
 
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const MONTHS_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+// "Generated on" uses Indonesian month names, the date range uses short English ones (as in the reference PDF).
+const MONTHS_FULL = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
 const DEFAULT_MARKDOWN = `## 📊 Rekap Lead Masuk — Contoh Periode
 
@@ -52,11 +62,12 @@ const state = {
   title: 'Demo Auto Audit - Devina - Sales',
   generatedAt: new Date(),
   modelId: null,
+  modelName: null,
   dateStart: startOfDay(new Date(Date.now() - 6 * 86400000)),
   dateEnd: endOfDay(new Date()),
   type: 'Private',
   markdown: DEFAULT_MARKDOWN,
-  fontFamily: "'Inter', Arial, sans-serif",
+  fontFamily: "'Instrument Sans', Arial, sans-serif",
   fontSizePt: 10.5,
   paperSize: 'A4',
   paperW: 21,
@@ -64,17 +75,17 @@ const state = {
   orientation: 'portrait',
   autoOrientation: true,
   detectedColumns: 0,
-  marginTop: 1.5,
-  marginRight: 1.5,
-  marginBottom: 1.5,
-  marginLeft: 1.5,
+  marginTop: 1,
+  marginRight: 1,
+  marginBottom: 1,
+  marginLeft: 1,
   marginLinked: true,
   pageOverrides: {},
   columnWidths: {},
   tokenOverride: null,
   footerEnabled: false,
   logoUrl: null,
-  logoSize: [88, 36],
+  logoSize: DEFAULT_LOGO_SIZE,
 };
 
 let modelGroups = {}; // providerKey -> [{id,name}]
@@ -93,13 +104,8 @@ function fromLocalInputValue(str, fallback) {
   return isNaN(d.getTime()) ? fallback : d;
 }
 
-function formatShort(date) {
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${pad(date.getDate())} ${MONTHS_SHORT[date.getMonth()]} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-function formatShortWithYear(date) {
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${pad(date.getDate())} ${MONTHS_SHORT[date.getMonth()]} ${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+function formatDate(date) {
+  return `${String(date.getDate()).padStart(2, '0')} ${MONTHS_SHORT[date.getMonth()]} ${date.getFullYear()}`;
 }
 function formatGenerated(date) {
   const pad = (n) => String(n).padStart(2, '0');
@@ -144,7 +150,7 @@ function effectiveSettingsForPage(idx) {
   };
   const ov = state.pageOverrides[idx];
   const effective = ov && ov.enabled ? { ...base, ...ov } : base;
-  if (state.autoOrientation && state.detectedColumns >= 12) {
+  if (state.autoOrientation && state.detectedColumns >= AUTO_LANDSCAPE_COLUMNS) {
     effective.orientation = 'landscape';
     if (effective.paperSize === 'Custom' && effective.paperW < effective.paperH) {
       [effective.paperW, effective.paperH] = [effective.paperH, effective.paperW];
@@ -162,7 +168,7 @@ function effectiveSettingsForPage(idx) {
 function paginateContent(markdown, headerHTML, footerHTML) {
   const html = renderMarkdown(markdown);
   state.detectedColumns = maxTableColumns(html);
-  const autoLandscape = state.autoOrientation && state.detectedColumns >= 12;
+  const autoLandscape = state.autoOrientation && state.detectedColumns >= AUTO_LANDSCAPE_COLUMNS;
   $('orientation-status').textContent = autoLandscape ? `${state.detectedColumns} kolom terdeteksi · landscape otomatis` : '';
   document.querySelectorAll('.seg-btn').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.orientation === (autoLandscape ? 'landscape' : state.orientation));
@@ -178,12 +184,12 @@ function paginateContent(markdown, headerHTML, footerHTML) {
 // ---------- header/infobar/footer templates ----------
 
 function tokenIconSvg() {
-  return `<img src="/vendor/icons/token-coin.png" width="15" height="15" alt="">`;
+  return `<img src="vendor/icons/token-coin.png" width="14" height="14" alt="">`;
 }
 
 function headerHtml() {
   return `<div class="doc-header">
-    <div class="doc-logo"><img src="${state.logoUrl || '/assets/logo-auto-audit.png'}" width="${state.logoSize[0]}" height="${state.logoSize[1]}" style="width:${state.logoSize[0]}px;height:${state.logoSize[1]}px" alt="Logo dokumen"></div>
+    <div class="doc-logo"><img src="${state.logoUrl || 'assets/logo-auto-audit.png'}" width="${state.logoSize[0]}" height="${state.logoSize[1]}" style="width:${state.logoSize[0]}px;height:${state.logoSize[1]}px" alt="Logo dokumen"></div>
     <div class="doc-title-block">
       <p class="doc-title">${escapeText(state.title)}</p>
       <div class="doc-generated">Generated on: ${formatGenerated(state.generatedAt)}</div>
@@ -196,13 +202,11 @@ function escapeText(s) {
 }
 
 function infoBarHtml(tokens) {
-  const modelLabel = allModelsFlat.find((m) => m.id === state.modelId)?.name || state.modelId || '—';
-  const providerKey = detectProvider(state.modelId || '', modelLabel);
-  const icon = state.modelId ? providerIconHtml(providerKey) : '';
-  const dateRange = `${formatShort(state.dateStart)} - ${formatShortWithYear(state.dateEnd)}`;
+  const modelLabel = allModelsFlat.find((m) => m.id === state.modelId)?.name || state.modelName || state.modelId || '—';
+  const dateRange = `${formatDate(state.dateStart)} - ${formatDate(state.dateEnd)}`;
   return `<div class="doc-infobar">
-    <div><div class="doc-info-label">Model Used</div><div class="doc-info-value">${icon}<span>${escapeText(modelLabel)}</span></div></div>
-    <div><div class="doc-info-label">Tokens</div><div class="doc-info-value tokens">${tokenIconSvg()}${tokens.toLocaleString('en-US')}</div></div>
+    <div><div class="doc-info-label">Model Used</div><div class="doc-info-value model"><span>${escapeText(modelLabel)}</span></div></div>
+    <div><div class="doc-info-label tokens">Tokens</div><div class="doc-info-value tokens">${tokenIconSvg()}<span>${tokens.toLocaleString('en-US')}</span></div></div>
     <div><div class="doc-info-label">Tanggal</div><div class="doc-info-value">${dateRange}</div></div>
     <div><div class="doc-info-label">Type</div><div class="doc-info-value">${escapeText(state.type)}</div></div>
   </div>`;
@@ -253,6 +257,7 @@ function render() {
   });
 
   installColumnResizers(container, state.columnWidths, scheduleColumnRender);
+  updatePrintPageRules();
   renderPerPageOverridesUI(pages.length);
 }
 
@@ -388,6 +393,7 @@ async function loadModels() {
 
   if (!state.modelId && list.length) {
     state.modelId = list[0].id;
+    state.modelName = list[0].name;
   }
   renderModelList('');
   updateModelPickerButton();
@@ -398,7 +404,7 @@ function updateModelPickerButton() {
   const model = allModelsFlat.find((m) => m.id === state.modelId);
   const key = detectProvider(state.modelId || '', model?.name);
   $('model-picker-icon').innerHTML = state.modelId ? providerIconHtml(key) : '';
-  $('model-picker-label').textContent = model ? model.name : 'Pilih model...';
+  $('model-picker-label').textContent = model?.name || state.modelName || state.modelId || 'Pilih model...';
 }
 
 function renderModelList(filter) {
@@ -419,6 +425,7 @@ function renderModelList(filter) {
       row.innerHTML = `<span class="model-row-icon">${providerIconHtml(key)}</span><span>${escapeText(m.name)}</span>`;
       row.addEventListener('click', () => {
         state.modelId = m.id;
+        state.modelName = m.name;
         updateModelPickerButton();
         renderModelList($('model-search').value);
         $('model-picker-panel').hidden = true;
@@ -486,6 +493,95 @@ function initDateRangePicker() {
   });
 }
 
+// ---------- controls <-> state ----------
+
+// Writes every setting back into the sidebar controls (initial load and
+// after restoring a saved settings file).
+function syncControls() {
+  $('f-title').value = state.title;
+  $('f-generated').value = toLocalInputValue(state.generatedAt);
+  $('f-markdown').value = state.markdown;
+  const fontSelect = $('f-font');
+  if (![...fontSelect.options].some((o) => o.value === state.fontFamily)) {
+    fontSelect.add(new Option(state.fontFamily.split(',')[0].replace(/'/g, ''), state.fontFamily));
+  }
+  fontSelect.value = state.fontFamily;
+  $('f-font-size').value = state.fontSizePt;
+  $('f-paper-size').value = state.paperSize;
+  $('custom-size-row').hidden = state.paperSize !== 'Custom';
+  $('f-paper-w').value = state.paperW;
+  $('f-paper-h').value = state.paperH;
+  $('f-margin-top').value = state.marginTop;
+  $('f-margin-right').value = state.marginRight;
+  $('f-margin-bottom').value = state.marginBottom;
+  $('f-margin-left').value = state.marginLeft;
+  $('f-margin-link').checked = state.marginLinked;
+  $('f-auto-orientation').checked = state.autoOrientation;
+  $('f-footer-enabled').checked = state.footerEnabled;
+  document.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.orientation === state.orientation));
+  $('f-type').value = state.type;
+  $('logo-status').textContent = state.logoUrl ? 'Logo dari pengaturan tersimpan' : 'Logo bawaan · proporsi gambar tetap';
+  $('btn-reset-logo').disabled = !state.logoUrl;
+  if (dateRangePicker) dateRangePicker.setDateRange(state.dateStart, state.dateEnd, true);
+  updateModelPickerButton();
+}
+
+function applyConfig(raw) {
+  const config = sanitizeConfig(raw);
+  Object.assign(state, config);
+  syncControls();
+  render();
+}
+
+async function saveConfigFile() {
+  const status = $('export-status');
+  status.classList.remove('error');
+  try {
+    const html = await buildConfigHtml(serializeState(state), APP_URL);
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `${slugify(state.title)}.flexiblepdf.html`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    status.textContent = 'Pengaturan tersimpan: ' + link.download;
+  } catch (err) {
+    status.classList.add('error');
+    status.textContent = 'Gagal menyimpan pengaturan: ' + err.message;
+  }
+}
+
+async function loadConfigFile(e) {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  const status = $('export-status');
+  status.classList.remove('error');
+  try {
+    applyConfig(parseConfigFile(await file.text()));
+    status.textContent = 'Pengaturan dimuat: ' + file.name;
+  } catch (err) {
+    status.classList.add('error');
+    status.textContent = 'Gagal membuka pengaturan: ' + err.message;
+  }
+}
+
+async function loadConfigFromUrl() {
+  const encoded = configFromHash(location.hash);
+  if (!encoded) return;
+  try {
+    applyConfig(await decodeConfig(encoded));
+    $('export-status').textContent = 'Pengaturan dimuat dari file tersimpan.';
+  } catch (err) {
+    $('export-status').classList.add('error');
+    $('export-status').textContent = 'Link pengaturan rusak: ' + err.message;
+  }
+  // Clear the hash so later edits are not overwritten by a reload.
+  history.replaceState(null, '', location.pathname + location.search);
+}
+
 // ---------- wiring ----------
 
 function bind() {
@@ -517,7 +613,7 @@ function bind() {
       const data = canvas.toDataURL('image/png');
       if (version !== logoUpload) return;
       state.logoUrl = data;
-      const fit = Math.min(88 / canvas.width, 52 / canvas.height);
+      const fit = Math.min(LOGO_BOX[0] / canvas.width, LOGO_BOX[1] / canvas.height);
       state.logoSize = [canvas.width * fit, canvas.height * fit];
       $('logo-status').textContent = file.name;
       $('btn-reset-logo').disabled = false;
@@ -531,7 +627,7 @@ function bind() {
   $('btn-reset-logo').addEventListener('click', () => {
     logoUpload++;
     state.logoUrl = null;
-    state.logoSize = [88, 36];
+    state.logoSize = DEFAULT_LOGO_SIZE;
     $('f-logo').value = '';
     $('logo-status').textContent = 'Logo bawaan · proporsi gambar tetap';
     $('btn-reset-logo').disabled = true;
@@ -549,36 +645,14 @@ function bind() {
     state.tokenOverride = null;
     render();
   });
-  $('f-title').value = state.title;
-  $('f-generated').value = toLocalInputValue(state.generatedAt);
-  $('f-markdown').value = state.markdown;
-  $('f-font').value = state.fontFamily;
-  $('f-font-size').value = state.fontSizePt;
-  $('f-paper-size').value = state.paperSize;
-  $('f-paper-w').value = state.paperW;
-  $('f-paper-h').value = state.paperH;
-  $('f-margin-top').value = state.marginTop;
-  $('f-margin-right').value = state.marginRight;
-  $('f-margin-bottom').value = state.marginBottom;
-  $('f-margin-left').value = state.marginLeft;
+  syncControls();
 
   $('f-title').addEventListener('input', (e) => { state.title = e.target.value; scheduleRender(); });
   $('f-generated').addEventListener('input', (e) => { state.generatedAt = fromLocalInputValue(e.target.value, state.generatedAt); scheduleRender(); });
 
   initDateRangePicker();
 
-  $('f-type').addEventListener('change', (e) => {
-    const custom = $('f-type-custom');
-    if (e.target.value === '__custom') {
-      custom.hidden = false;
-      state.type = custom.value || '';
-    } else {
-      custom.hidden = true;
-      state.type = e.target.value;
-    }
-    scheduleRender();
-  });
-  $('f-type-custom').addEventListener('input', (e) => { state.type = e.target.value; scheduleRender(); });
+  $('f-type').addEventListener('change', (e) => { state.type = e.target.value; scheduleRender(); });
 
   $('f-markdown').addEventListener('input', (e) => { state.markdown = e.target.value; state.columnWidths = {}; scheduleRender(); });
 
@@ -623,7 +697,10 @@ function bind() {
   $('f-margin-link').addEventListener('change', (e) => { state.marginLinked = e.target.checked; });
 
   $('btn-refresh').addEventListener('click', () => { clearTimeout(renderTimer); render(); });
-  $('btn-save-pdf').addEventListener('click', exportPdf);
+  $('btn-save-pdf').addEventListener('click', exportRichPdf);
+  $('btn-save-image-pdf').addEventListener('click', exportImagePdf);
+  $('btn-save-config').addEventListener('click', saveConfigFile);
+  $('f-config-file').addEventListener('change', loadConfigFile);
 
   $('model-picker-btn').addEventListener('click', () => {
     const panel = $('model-picker-panel');
@@ -641,8 +718,51 @@ function bind() {
 
 // ---------- export ----------
 
-async function exportPdf() {
-  const btn = $('btn-save-pdf');
+// Default export: the browser prints the preview sheets as real PDF text
+// (selectable, copyable, clickable links). Each sheet gets a named @page so
+// mixed paper sizes/orientations print at their exact size with no margins.
+async function exportRichPdf() {
+  const status = $('export-status');
+  status.classList.remove('error');
+  clearTimeout(renderTimer);
+  await document.fonts.ready;
+  render();
+  await waitForImages();
+  const previousTitle = document.title;
+  document.title = slugify(state.title); // browsers use it as the PDF file name
+  window.addEventListener('afterprint', () => { document.title = previousTitle; }, { once: true });
+  status.textContent = 'Pilih "Save as PDF" / "Simpan sebagai PDF" di dialog print.';
+  window.print();
+}
+
+// Kept current on every render so the browser's own Print (Ctrl+P) and
+// headless printing produce the same pages as the export button.
+function updatePrintPageRules() {
+  const sheets = Array.from(document.querySelectorAll('.page-sheet'));
+  const sizes = new Map();
+  sheets.forEach((sheet) => {
+    const key = `${sheet.style.width} ${sheet.style.height}`;
+    if (!sizes.has(key)) sizes.set(key, `fx-page-${sizes.size}`);
+    sheet.style.page = sizes.get(key);
+  });
+  let rules = $('print-page-rules');
+  if (!rules) {
+    rules = document.createElement('style');
+    rules.id = 'print-page-rules';
+    document.head.append(rules);
+  }
+  const first = sheets[0] ? `${sheets[0].style.width} ${sheets[0].style.height}` : 'A4';
+  rules.textContent = `@page { size: ${first}; margin: 0; }\n` +
+    [...sizes].map(([size, name]) => `@page ${name} { size: ${size}; margin: 0; }`).join('\n');
+}
+
+function waitForImages() {
+  return Promise.all(Array.from(document.querySelectorAll('.page-sheet img'), (img) =>
+    img.complete ? null : img.decode().catch(() => null)));
+}
+
+async function exportImagePdf() {
+  const btn = $('btn-save-image-pdf');
   const status = $('export-status');
   btn.disabled = true;
   status.classList.remove('error');
@@ -692,3 +812,4 @@ bind();
 render();
 document.fonts.ready.then(scheduleRender);
 loadModels();
+loadConfigFromUrl();

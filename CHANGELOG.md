@@ -1,5 +1,15 @@
 # Changelog
 
+## FlexiblePDF-Editor V2.2
+
+- Header and info bar now match the AutoAudit report PDF: Instrument Sans (Regular, bold synthesized like the reference), measured sizes, colors, divider and info-bar column proportions (verified within 0.5pt against the reference PDF), the reference token icon, Indonesian "Generated on" month names and a `28 Sep 2026 - 04 Oct 2026` date range.
+- Defaults follow the reference: 1 cm margins, 10.5pt body text, portrait; tables with more than 7 columns switch every page to landscape.
+- Fix: buttons with long labels in report tables (`<input type="button">`, `<button>`) no longer overlap neighbouring columns; they wrap inside their cell and count toward automatic column widths.
+- Export PDF is now real text by default (selectable, copyable, clickable links) via the browser's print-to-PDF with exact per-page sizes; image export remains as a secondary option.
+- New "Simpan pengaturan": saves an HTML file with every setting (including dragged column widths); opening it continues at flexible-pdf.autoaudit.id with all settings. "Buka pengaturan" restores such a file directly.
+- Type options are limited to Private, Group and Semua.
+- `PORT` environment variable for the local server; headless browser test runner (`node tests/run-browser.mjs`).
+
 ## FlexiblePDF-Editor V2.1
 
 - Fix full HTML report imports: isolate document styles and paginate nested wrappers without shrinking the entire report.

@@ -33,12 +33,12 @@
   try {
     checkbox.checked=true;checkbox.dispatchEvent(new Event('change'));
     change('f-paper-size','A4');
-    for(const columns of [11,12,17]) {
+    for(const columns of [7,8,12]) {
       const line='|'+Array(columns).fill('Column').join('|')+'|';
       field.value=line+'\n|'+Array(columns).fill('---').join('|')+'|\n'+line;
       field.dispatchEvent(new Event('input'));render();
       const sheet=document.querySelector('.page-sheet');
-      assert((parseFloat(sheet.style.width)>parseFloat(sheet.style.height))===(columns>=12), 'orientation threshold '+columns);
+      assert((parseFloat(sheet.style.width)>parseFloat(sheet.style.height))===(columns>7), 'orientation threshold '+columns);
       results.push({columns,width:sheet.style.width,height:sheet.style.height});
     }
     change('f-paper-size','Custom');change('f-paper-w',21);change('f-paper-h',40);render();
@@ -50,5 +50,7 @@
     checkbox.checked=saved.auto;checkbox.dispatchEvent(new Event('change'));
     controls.forEach(([id,value])=>change(id,value));render();
   }
-  return {fullHTMLPages:pages.length, charts:8,thresholds:results,customSizePassed:true};
+  const types=[...document.getElementById('f-type').options].map(o=>o.value);
+  assert(JSON.stringify(types)==='["Private","Group","Semua"]', 'type options: '+types);
+  return {types,fullHTMLPages:pages.length, charts:8,thresholds:results,customSizePassed:true};
 })()

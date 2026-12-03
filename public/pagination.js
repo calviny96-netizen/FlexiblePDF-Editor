@@ -1,9 +1,26 @@
 import { prepareContent, tableColumnCount } from './content.js';
 
+// <input type="button" value="..."> keeps its label in an attribute and can
+// never wrap, so in a fixed-layout table it was measured as an empty column
+// and its label spilled across neighbouring cells. Report content is static,
+// so button-like inputs become wrapping spans that keep their class/style.
+export function normalizeButtons(root) {
+  root.querySelectorAll('input[type=button i],input[type=submit i],input[type=reset i]').forEach(input => {
+    const span = document.createElement('span');
+    span.className = `doc-btn ${input.className}`.trim();
+    if (input.getAttribute('style')) span.setAttribute('style', input.getAttribute('style'));
+    if (input.id) span.id = input.id;
+    span.textContent = input.value || input.getAttribute('value') || (input.type === 'submit' ? 'Submit' : input.type === 'reset' ? 'Reset' : '');
+    input.replaceWith(span);
+  });
+  root.querySelectorAll('button').forEach(button => button.setAttribute('type', 'button'));
+}
+
 // Measure the exact DOM that will be displayed, including styles, columns,
 // repeated table headers, margins and the destination page's width.
 export function paginateHTML(html, header, footer, settings, fontStyle, columnWidths) {
   const { source, css } = prepareContent(html);
+  normalizeButtons(source);
   source.querySelectorAll('table').forEach((table, id) => {
     table.dataset.tableId = id;
     const count = tableColumnCount(table);

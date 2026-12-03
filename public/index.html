@@ -6,7 +6,7 @@
 <title>FlexiblePDF-Editor</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Roboto:wght@400;500;700&family=Lora:ital,wght@0,400;0,700;1,400&family=Merriweather:wght@400;700&family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans&family=Inter:wght@400;500;600;700&family=Roboto:wght@400;500;700&family=Lora:ital,wght@0,400;0,700;1,400&family=Merriweather:wght@400;700&family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="vendor/litepicker.css">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -17,7 +17,7 @@
       <span class="sidebar-brand-mark">FX</span>
       <div>
         <div class="sidebar-brand-title">FlexiblePDF-Editor</div>
-        <div class="sidebar-brand-sub">Realtime report generator · V2.1</div>
+        <div class="sidebar-brand-sub">Realtime report generator · V2.2</div>
       </div>
     </div>
 
@@ -70,12 +70,10 @@
         <span>Type</span>
         <select id="f-type">
           <option>Private</option>
-          <option>Public</option>
-          <option>Internal</option>
-          <option value="__custom">Custom...</option>
+          <option>Group</option>
+          <option>Semua</option>
         </select>
       </label>
-      <input type="text" id="f-type-custom" class="field-inline" placeholder="Tulis type..." hidden>
       <label class="field"><span>Tokens</span>
         <input id="f-tokens" type="number" min="0" step="1" aria-describedby="token-mode">
       </label>
@@ -95,6 +93,7 @@
       <label class="field">
         <span>Font</span>
         <select id="f-font">
+          <option value="'Instrument Sans', Arial, sans-serif">Instrument Sans (AutoAudit)</option>
           <option value="'Inter', Arial, sans-serif">Inter</option>
           <option value="'Roboto', Arial, sans-serif">Roboto</option>
           <option value="'Poppins', Arial, sans-serif">Poppins</option>
@@ -144,7 +143,7 @@
       </label>
       <label class="field checkbox-field">
         <input type="checkbox" id="f-auto-orientation" checked>
-        <span>Landscape otomatis untuk tabel ≥12 kolom</span>
+        <span>Landscape otomatis untuk tabel &gt;7 kolom</span>
       </label>
       <p id="orientation-status" class="hint" role="status"></p>
       <label class="field checkbox-field">
@@ -154,21 +153,21 @@
       <div class="field-row">
         <label class="field">
           <span>Margin Atas (cm)</span>
-          <input type="number" id="f-margin-top" value="1.5" min="0" max="10" step="0.1">
+          <input type="number" id="f-margin-top" value="1" min="0" max="10" step="0.1">
         </label>
         <label class="field">
           <span>Margin Kanan (cm)</span>
-          <input type="number" id="f-margin-right" value="1.5" min="0" max="10" step="0.1">
+          <input type="number" id="f-margin-right" value="1" min="0" max="10" step="0.1">
         </label>
       </div>
       <div class="field-row">
         <label class="field">
           <span>Margin Bawah (cm)</span>
-          <input type="number" id="f-margin-bottom" value="1.5" min="0" max="10" step="0.1">
+          <input type="number" id="f-margin-bottom" value="1" min="0" max="10" step="0.1">
         </label>
         <label class="field">
           <span>Margin Kiri (cm)</span>
-          <input type="number" id="f-margin-left" value="1.5" min="0" max="10" step="0.1">
+          <input type="number" id="f-margin-left" value="1" min="0" max="10" step="0.1">
         </label>
       </div>
       <div id="per-page-overrides" class="per-page-overrides">
@@ -179,8 +178,16 @@
 
     <section class="panel actions">
       <button type="button" id="btn-refresh" class="btn btn-secondary">↻ Refresh Preview</button>
-      <button type="button" id="btn-save-pdf" class="btn btn-primary">⬇ Save to PDF</button>
-      <div id="export-status" class="export-status"></div>
+      <button type="button" id="btn-save-pdf" class="btn btn-primary">⬇ Export PDF (teks &amp; link)</button>
+      <button type="button" id="btn-save-image-pdf" class="btn btn-secondary">🖼 Export PDF sebagai gambar</button>
+      <div class="btn-row">
+        <button type="button" id="btn-save-config" class="btn btn-secondary">💾 Simpan pengaturan</button>
+        <label class="btn btn-secondary btn-file">📂 Buka pengaturan
+          <input type="file" id="f-config-file" accept=".html,.htm,.json,text/html,application/json" hidden>
+        </label>
+      </div>
+      <p class="hint">“Simpan pengaturan” membuat file HTML berisi semua pengaturan (termasuk lebar kolom). Buka file itu untuk melanjutkan di flexible-pdf.autoaudit.id.</p>
+      <div id="export-status" class="export-status" role="status"></div>
     </section>
   </aside>
 

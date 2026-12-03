@@ -276,59 +276,67 @@ input:focus, select:focus, textarea:focus, button:focus-visible {
   flex-shrink: 0;
 }
 
-/* Document template — mirrors the reference PDF exactly */
+/* Document template — measured from the AutoAudit reference PDF
+   (Chrome print, A4 landscape, 1 cm margins, Instrument Sans). */
+
+.doc-body { color: #374151; }
 
 .doc-header {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  padding-bottom: 14px;
-  border-bottom: 1px solid #D8DAE0;
-  margin-bottom: 16px;
+  height: 56px;
+  border-bottom: 2px solid #E5E7EB;
+  margin-bottom: 20px;
 }
-.doc-logo { display: flex; align-items: center; }
-.doc-logo img { display: block; width: 88px; height: 36px; }
-.doc-title-block { text-align: right; }
-.doc-title { font-size: 15px; font-weight: 700; margin: 0; }
-.doc-generated { font-size: 10.5px; color: var(--text-muted); margin-top: 3px; }
+.doc-logo { display: flex; align-items: flex-start; }
+.doc-logo img { display: block; }
+.doc-title-block { text-align: right; padding-top: 4px; }
+.doc-body .doc-header .doc-title { font-size: 14px; line-height: 20px; font-weight: 600; color: #111827; margin: 0; }
+.doc-generated { font-size: 10px; line-height: 15px; color: #6B7280; margin-top: 1px; }
 
 .doc-infobar {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  background: #F7F8FA;
-  border: 1px solid #E9EAEE;
-  border-radius: 10px;
-  margin-bottom: 20px;
+  grid-template-columns: minmax(0, 217.1fr) minmax(0, 174.75fr) minmax(0, 253.5fr) minmax(0, 137.6fr);
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  margin-bottom: 14px;
   overflow: hidden;
 }
 .doc-infobar > div {
-  padding: 10px 16px;
-  border-right: 1px solid #E9EAEE;
+  min-width: 0;
+  padding: 12px 12px 9px 11px;
+  border-left: 1px solid #E2E8F0;
 }
-.doc-infobar > div:last-child { border-right: none; }
+.doc-infobar > div:first-child { padding-left: 16px; border-left: none; }
 .doc-info-label {
-  font-size: 9.5px;
-  text-transform: uppercase;
-  letter-spacing: .05em;
-  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 15px;
+  color: #4B5563;
   margin-bottom: 5px;
 }
+.doc-info-label.tokens { color: #2563EB; }
 .doc-info-value {
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 12px;
+  line-height: 20px;
+  font-weight: 600;
+  color: #1E293B;
   display: flex;
   align-items: center;
   gap: 6px;
+  overflow-wrap: anywhere;
 }
-.doc-info-value img { width: 16px; height: 16px; border-radius: 4px; flex-shrink: 0; display: block; }
-.doc-info-value.tokens { color: #2563EB; }
+.doc-info-value.model { font-size: 13px; }
+.doc-info-value img { width: 14px; height: 14px; flex-shrink: 0; display: block; position: relative; top: 1.67px; }
+.doc-info-value.tokens { color: #1D4ED8; font-size: 14px; }
 
-.doc-body h1 { font-size: 1.35em; margin: .2em 0 .5em; }
+.doc-body h1 { font-size: 1.7143em; font-weight: 600; line-height: 1.3; color: #111827; margin: .3em 0 .47em; }
 .doc-body h2 { font-size: 1.15em; margin: 1em 0 .4em; }
 .doc-body h3 { font-size: 1.02em; margin: .9em 0 .3em; }
 .doc-body p { margin: 0 0 .8em; }
 .doc-body em { color: var(--text-muted); }
-.doc-body hr { border: none; border-top: 1px solid #D8DAE0; margin: 1.2em 0; }
+.doc-body hr { border: none; border-top: 2px solid #9A9A9A; opacity: .5; margin: 1.2em 0; }
 .doc-body ul, .doc-body ol { margin: 0 0 .8em; padding-left: 1.4em; }
 .doc-body li { margin-bottom: .3em; }
 .doc-body blockquote { margin: 0 0 .8em; padding-left: .9em; border-left: 3px solid #D8DAE0; color: var(--text-muted); }
@@ -385,8 +393,8 @@ input:focus, select:focus, textarea:focus, button:focus-visible {
 @media print { .table-edit-hint { display: none; } }
 
 /* A fixed logo box stabilizes pagination; contain preserves square/wide ratios. */
-.doc-body .doc-logo img { width: 88px; height: 52px; object-fit: contain; object-position: left center; margin: 0; max-width: 100%; }
-.doc-logo { flex: 0 0 88px; min-height: 52px; margin-right: 16px; }
+.doc-body .doc-logo img { object-fit: contain; object-position: left top; margin: 0; max-width: 100%; }
+.doc-logo { flex: 0 0 auto; max-width: 50%; margin-right: 16px; }
 
 /* Pasted documents flow inside each sheet, isolated from the editor chrome. */
 .doc-body .report-import { display: flow-root; width: 100% !important; max-width: 100% !important; margin: 0 !important; padding: 0 !important; }
@@ -395,3 +403,39 @@ input:focus, select:focus, textarea:focus, button:focus-visible {
 .overflow-slice { break-inside: avoid; }
 
 .preview-area { flex-direction: column; justify-content: flex-start; }
+
+/* Buttons inside report content: never wider than their cell, always wrap. */
+.doc-body button, .doc-body .doc-btn {
+  max-width: 100%;
+  height: auto;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  text-align: inherit;
+  vertical-align: top;
+  font: inherit;
+}
+.doc-body .doc-btn {
+  display: inline-block;
+  box-sizing: border-box;
+  padding: 1px 6px;
+  border: 1px solid #D1D5DB;
+  border-radius: 4px;
+  background: #F3F4F6;
+  color: #111827;
+}
+.doc-body td > *, .doc-body th > * { max-width: 100%; }
+
+/* Rich-text PDF export: the browser prints the exact preview sheets, so text,
+   links and fonts stay selectable. Page sizes come from named @page rules. */
+@media print {
+  html, body { background: #fff !important; }
+  .sidebar, .table-edit-hint, .column-resizer { display: none !important; }
+  .app, .preview-area, #pages { display: block !important; padding: 0 !important; margin: 0 !important; min-height: 0 !important; }
+  .page-sheet { box-shadow: none !important; margin: 0 !important; break-after: page; break-inside: avoid; }
+  .page-sheet:last-child { break-after: auto; }
+  * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+}
+.btn-row { display: flex; gap: 8px; }
+.btn-row .btn { flex: 1; font-size: 12.5px; }
+.btn-file { display: block; text-align: center; }
